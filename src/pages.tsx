@@ -1,9 +1,10 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useClerk, useUser } from "@clerk/react";
 import "./pages.css";
 
 type SiteHeaderProps = {
   activePath?: string;
+  publicHome?: boolean;
 };
 
 const summitSlug = "lash-pro-summit-2026";
@@ -54,21 +55,35 @@ const agendaSessions = [
   { id: "agenda-4", number: "04", time: "To be announced", topic: "To be announced", speaker: "To be announced" },
 ];
 
-export function SiteHeader({ activePath = "/" }: SiteHeaderProps) {
+export function SiteHeader({ activePath = "/", publicHome = false }: SiteHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuToggleRef = useRef<HTMLButtonElement>(null);
   const { user, isLoaded } = useUser();
   const { signOut } = useClerk();
   const closeMenu = () => setMenuOpen(false);
   const homeAnchor = (anchor: string) => activePath === "/" ? `#${anchor}` : `/#${anchor}`;
 
+  useEffect(() => {
+    if (!publicHome || !menuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        menuToggleRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [menuOpen, publicHome]);
+
   return (
-    <header className="lps-header">
+    <header className={`lps-header${publicHome ? " is-public-home" : ""}`}>
       <div className="lps-shell lps-header-inner">
         <a className="lps-brand" href="/" aria-label="Lash Pro Summit 2026 home" onClick={closeMenu}>
           <span className="lps-brand-mark" aria-hidden="true">L<span>·</span>P</span>
           <span className="lps-brand-name">Lash Pro <span>Summit</span></span>
         </a>
         <button
+          ref={menuToggleRef}
           className="lps-menu-toggle"
           type="button"
           aria-expanded={menuOpen}
@@ -85,11 +100,16 @@ export function SiteHeader({ activePath = "/" }: SiteHeaderProps) {
           aria-label="Main navigation"
         >
           <a href={homeAnchor("speakers")} onClick={closeMenu}>Speakers</a>
-          <a href={activePath === "/" ? "#agenda" : "/agenda"} aria-current={activePath === "/agenda" ? "page" : undefined} onClick={closeMenu}>Agenda</a>
+          {publicHome ? (
+            <a href="#agenda" onClick={closeMenu}>Agenda</a>
+          ) : (
+            <a href="/agenda" aria-current={activePath === "/agenda" ? "page" : undefined} onClick={closeMenu}>Agenda</a>
+          )}
           <a href={homeAnchor("about")} onClick={closeMenu}>About</a>
-          <a href="/dashboard" aria-current={activePath === "/dashboard" ? "page" : undefined} onClick={closeMenu}>Dashboard</a>
-          <a href="/registration" aria-current={activePath === "/registration" ? "page" : undefined} onClick={closeMenu}>Registration</a>
+          {!publicHome && <a href="/dashboard" aria-current={activePath === "/dashboard" ? "page" : undefined} onClick={closeMenu}>Dashboard</a>}
+          {!publicHome && <a href="/registration" aria-current={activePath === "/registration" ? "page" : undefined} onClick={closeMenu}>Registration</a>}
           <div className="lps-header-auth">
+            {publicHome && <span className="lps-member-access-label">Member access</span>}
             {isLoaded && user ? (
               <>
                 <span className="lps-auth-greeting">Hi, {user.firstName || "member"}</span>
@@ -131,13 +151,13 @@ function SiteFooter() {
   );
 }
 
-function PageFrame({ children, activePath }: { children: ReactNode; activePath: string }) {
+function PageFrame({ children, activePath, publicHome = false, showFooter = true }: { children: ReactNode; activePath: string; publicHome?: boolean; showFooter?: boolean }) {
   return (
     <>
       <a className="lps-skip-link" href="#main">Skip to content</a>
-      <SiteHeader activePath={activePath} />
+      <SiteHeader activePath={activePath} publicHome={publicHome} />
       {children}
-      <SiteFooter />
+      {showFooter && <SiteFooter />}
     </>
   );
 }
@@ -181,156 +201,68 @@ function AgendaRows({ compact = false }: { compact?: boolean }) {
 }
 
 export function HomePage() {
-  const [remaining, setRemaining] = useState({ days: "—", hours: "—", minutes: "—", seconds: "—", live: false });
-  const [speakerFilter, setSpeakerFilter] = useState("all");
-  useEffect(() => {
-    let expired = false;
-    const updateCountdown = () => {
-      if (expired) return;
-      const distance = new Date("2026-12-01T14:00:00Z").getTime() - Date.now();
-      if (distance <= 0) {
-        expired = true;
-        setRemaining({ days: "00", hours: "00", minutes: "00", seconds: "00", live: true });
-        return;
-      }
-      const totalSeconds = Math.floor(distance / 1000);
-      setRemaining({
-        days: String(Math.floor(totalSeconds / 86400)).padStart(2, "0"),
-        hours: String(Math.floor((totalSeconds % 86400) / 3600)).padStart(2, "0"),
-        minutes: String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0"),
-        seconds: String(totalSeconds % 60).padStart(2, "0"),
-        live: false,
-      });
-    };
-    updateCountdown();
-    const timer = window.setInterval(updateCountdown, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
   return (
-    <PageFrame activePath="/">
-      <main id="main">
-        <section className="lps-hero lps-shell" aria-labelledby="lps-hero-title">
-          <div className="lps-hero-copy">
-            <p className="lps-eyebrow"><span className="lps-eyebrow-line" />A virtual global masterclass</p>
-            <h1 id="lps-hero-title">Lash Pro<br /><em>Summit</em> <span className="lps-hero-year">2026</span></h1>
-            <p className="lps-hero-subtitle">Master artistry, science,<br className="lps-desktop-break" /> &amp; business strategy.</p>
-            <p className="lps-hero-description">A gathering for the professionals shaping what comes next in lash artistry—where precision meets practice, and craft meets care.</p>
-            <div className="lps-hero-actions">
-              <a className="lps-button lps-button-primary" href="/registration">Claim your seat <span aria-hidden="true">↗</span></a>
-              <a className="lps-text-link" href="/agenda">Explore the agenda <span aria-hidden="true">↓</span></a>
+    <PageFrame activePath="/" publicHome showFooter={false}>
+      <main id="main" className="lps-phase-home">
+        <section className="lps-phase-hero" aria-labelledby="lps-phase-title">
+          <div className="lps-shell lps-phase-hero-inner">
+            <div className="lps-phase-copy">
+              <p className="lps-phase-kicker"><span />Virtual Global Masterclass</p>
+              <h1 id="lps-phase-title">Lash Pro<br /><em>Summit</em> <span>2026</span></h1>
+              <p className="lps-phase-tagline">Master Artistry, Science,<br className="lps-phase-desktop-break" /> &amp; Business Strategy</p>
+              <div className="lps-phase-event-details">
+                <div><span>Date</span><strong>December 1, 2026</strong></div>
+                <div><span>Start</span><strong>9:00 AM EST</strong></div>
+                <div><span>Format</span><strong>Virtual Global Masterclass (Live Interactive Stream)</strong></div>
+              </div>
             </div>
-            <div className="lps-event-meta">
-              <span className="lps-meta-symbol" aria-hidden="true">✳</span>
-              <span><strong>December 1, 2026</strong><small>9:00 AM EST · Live interactive stream</small></span>
-            </div>
-          </div>
-          <div className="lps-hero-art" role="img" aria-label="Abstract lash-inspired line illustration">
-            <div className="lps-art-orbit lps-orbit-one" />
-            <div className="lps-art-orbit lps-orbit-two" />
-            <div className="lps-art-disc"><span className="lps-disc-index">01 / 04</span><span className="lps-disc-label">Artistry<br />in focus</span></div>
-            <div className="lps-lash-lines" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} />)}</div>
-            <span className="lps-art-caption">The craft. The science.<br />The whole picture.</span>
-            <span className="lps-art-cross" aria-hidden="true">+</span>
-          </div>
-          <div className="lps-hero-footnote"><span>01</span><span className="lps-footnote-rule" /><span>For the next generation of lash professionals</span></div>
-        </section>
-
-        <section className="lps-countdown-band" aria-labelledby="lps-countdown-title">
-          <div className="lps-shell lps-countdown-inner">
-            <div className="lps-countdown-intro"><p className="lps-eyebrow">The moment is approaching</p><h2 id="lps-countdown-title">Save the date.</h2></div>
-            {remaining.live ? (
-              <p className="lps-live-message" role="status">Event Live Now!</p>
-            ) : (
-              <>
-                <div className="lps-countdown" aria-label="Time remaining until the summit">
-                  <div className="lps-count-unit"><span className="lps-count-number">{remaining.days}</span><span className="lps-count-label">Days</span></div>
-                  <span className="lps-count-separator" aria-hidden="true">:</span>
-                  <div className="lps-count-unit"><span className="lps-count-number">{remaining.hours}</span><span className="lps-count-label">Hours</span></div>
-                  <span className="lps-count-separator" aria-hidden="true">:</span>
-                  <div className="lps-count-unit"><span className="lps-count-number">{remaining.minutes}</span><span className="lps-count-label">Minutes</span></div>
-                  <span className="lps-count-separator" aria-hidden="true">:</span>
-                  <div className="lps-count-unit"><span className="lps-count-number">{remaining.seconds}</span><span className="lps-count-label">Seconds</span></div>
-                </div>
-                <p className="lps-countdown-aside">December 1, 2026</p>
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className="lps-section lps-shell" id="speakers" aria-labelledby="lps-speakers-title">
-          <div className="lps-section-heading">
-            <div><p className="lps-eyebrow"><span className="lps-eyebrow-line" />The people behind the practice</p><h2 id="lps-speakers-title">Meet the <em>panel.</em></h2></div>
-            <p className="lps-section-aside">Four disciplines.<br />One sharper point of view.</p>
-          </div>
-          <div className="lps-speaker-filters" role="group" aria-label="Filter speakers by specialty">
-            {[
-              { id: "all", label: "All" },
-              { id: "artistry", label: "Artistry" },
-              { id: "health", label: "Ocular Health" },
-              { id: "chemistry", label: "Chemistry" },
-              { id: "business", label: "Business" },
-            ].map((filter) => (
-              <button
-                className={`lps-filter-button${speakerFilter === filter.id ? " is-active" : ""}`}
-                type="button"
-                key={filter.id}
-                aria-pressed={speakerFilter === filter.id}
-                onClick={() => setSpeakerFilter(filter.id)}
-              >
-                {filter.label}{filter.id === "all" && <span>04</span>}
-              </button>
-            ))}
-          </div>
-          <div className="lps-speaker-grid" aria-live="polite">
-            {disciplines.filter((person) => speakerFilter === "all" || person.category === speakerFilter).map((person) => (
-              <article className="lps-speaker-card" key={person.number}>
-                <div className="lps-speaker-portrait" aria-hidden="true"><span className="lps-portrait-index">{person.number} / 04</span><span className="lps-speaker-initials">{person.name.split(" ").map((word) => word[0]).slice(0, 2).join("")}</span></div>
-                <div className="lps-speaker-card-body">
-                  <span className="lps-speaker-category">{person.title}</span>
-                  <h3>{person.name}</h3>
-                  <p className="lps-speaker-role">{person.role}</p>
-                  <p className="lps-speaker-bio">{person.description}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-          <p className="lps-directory-note"><span aria-hidden="true">✳</span> Independent expertise, brought into the same room.</p>
-        </section>
-
-        <section className="lps-agenda-section" id="agenda" aria-labelledby="lps-agenda-title">
-          <div className="lps-shell lps-agenda-layout">
-            <div className="lps-agenda-intro">
-              <p className="lps-eyebrow"><span className="lps-eyebrow-line" />One day, four perspectives</p>
-              <h2 id="lps-agenda-title">The day,<br /><em>in focus.</em></h2>
-              <p>Session timings and topics will be announced when confirmed. The programme will bring each discipline into conversation.</p>
-              <span className="lps-agenda-stamp" aria-hidden="true">LPS<br /><b>26</b></span>
-            </div>
-            <AgendaRows compact />
-          </div>
-        </section>
-
-        <section className="lps-about-section lps-shell" id="about" aria-labelledby="lps-about-title">
-          <div className="lps-about-index"><span>01</span><span className="lps-index-rule" /><span>Our point of view</span></div>
-          <div className="lps-about-content">
-            <p className="lps-eyebrow">Better work begins with a wider lens</p>
-            <h2 id="lps-about-title">A beautiful result<br />starts <em>before the first lash.</em></h2>
-            <p className="lps-about-body">The best work is never one-dimensional. Lash Pro Summit is a virtual global masterclass bringing artistry, ocular health, chemistry, and business strategy together—because the strongest practice makes room for all four.</p>
-            <div className="lps-about-pillars" aria-label="Summit focus areas">
-              {disciplines.map((discipline) => <span key={discipline.number}>{discipline.number} <b>{discipline.title}</b></span>)}
+            <div className="lps-phase-art" aria-hidden="true">
+              <span className="lps-phase-art-orbit lps-phase-art-orbit-a" />
+              <span className="lps-phase-art-orbit lps-phase-art-orbit-b" />
+              <span className="lps-phase-art-axis" />
+              <span className="lps-phase-art-core"><i /></span>
+              <span className="lps-phase-art-line lps-phase-art-line-a" />
+              <span className="lps-phase-art-line lps-phase-art-line-b" />
+              <span className="lps-phase-art-line lps-phase-art-line-c" />
             </div>
           </div>
-          <div className="lps-about-mark" aria-hidden="true"><span>L</span><span>P</span><i /></div>
+          <div className="lps-shell lps-phase-index"><span>01</span><span />Lash Pro Summit 2026</div>
         </section>
-
-        <section className="lps-closing-cta">
-          <div className="lps-shell lps-closing-inner">
-            <p className="lps-eyebrow">December 1, 2026 · Virtual global masterclass</p>
-            <h2>Make space for<br /><em>what's next.</em></h2>
-            <a className="lps-button lps-button-primary" href="/registration">Claim your seat <span aria-hidden="true">↗</span></a>
+        <section className="lps-phase-placeholder lps-shell" id="speakers" aria-labelledby="lps-speakers-title">
+          <div className="lps-phase-section-number">01 <span /></div>
+          <div className="lps-phase-placeholder-content">
+            <p className="lps-phase-kicker">Coming later</p>
+            <h2 id="lps-speakers-title">Speakers</h2>
+            <p className="lps-phase-status">Speaker details are coming later.</p>
           </div>
-          <span className="lps-closing-outline" aria-hidden="true">LPS</span>
+          <div className="lps-phase-placeholder-mark" aria-hidden="true"><span /><span /><span /></div>
+        </section>
+        <section className="lps-phase-agenda" id="agenda" aria-labelledby="lps-agenda-title">
+          <div className="lps-shell lps-phase-agenda-inner">
+            <div className="lps-phase-section-number">02 <span /></div>
+            <div className="lps-phase-placeholder-content">
+              <p className="lps-phase-kicker">Coming later</p>
+              <h2 id="lps-agenda-title">Agenda</h2>
+              <p className="lps-phase-status">Agenda details are coming later.</p>
+            </div>
+            <div className="lps-phase-agenda-mark" aria-hidden="true"><span>—</span><span>—</span><span>—</span></div>
+          </div>
+        </section>
+        <section className="lps-phase-about lps-shell" id="about" aria-labelledby="lps-about-title">
+          <div className="lps-phase-about-heading">
+            <p className="lps-phase-kicker">About</p>
+            <h2 id="lps-about-title">Lash Pro Summit 2026</h2>
+          </div>
+          <dl className="lps-phase-about-details">
+            <div><dt>Date</dt><dd>December 1, 2026</dd></div>
+            <div><dt>Start</dt><dd>9:00 AM EST</dd></div>
+            <div><dt>Format</dt><dd>Virtual Global Masterclass (Live Interactive Stream)</dd></div>
+          </dl>
         </section>
       </main>
+      <footer className="lps-phase-footer">
+        <div className="lps-shell"><span>Lash Pro Summit 2026</span><span>December 1, 2026</span></div>
+      </footer>
     </PageFrame>
   );
 }
